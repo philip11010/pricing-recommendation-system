@@ -37,6 +37,65 @@ make clean     # clear caches
 
 ---
 
+## Run the defence demo
+
+Two scripts in the project root, for Windows PowerShell. They start the
+pricing API and the dashboard in windows of their own, wait until each one is
+actually answering, and print where to go.
+
+```powershell
+.\start_demo.ps1 -Reset   # first time, or to rebuild the demonstration
+.\start_demo.ps1          # start again on the demo.db that is already there
+.\stop_demo.ps1           # stop both windows
+```
+
+Everything runs against `demo.db`. The scripts name that database for the
+processes they start rather than reading `DATABASE_URL` from the terminal, and
+refuse to run against anything else, so `app.db` and `e2e.db` are never
+touched.
+
+`-Reset` rebuilds `demo.db` from empty through `scripts/prepare_demo.py`: the
+migrations, the thirty demonstration mentors with their track records and
+activity, one mentor with a record of five price reviews behind her, the
+administrator account, and 150 real calls through the API so the operations
+dashboard has traffic in it. It takes about five minutes, most of which is the
+traffic. Without `-Reset`, the existing `demo.db` is kept exactly as it is,
+and is only built if it is missing.
+
+Once it says Ready:
+
+| Where | |
+| ----- | --- |
+| Dashboard | <http://localhost:3000> |
+| Administration | <http://localhost:3000/admin>, after signing in as the administrator |
+| API documentation | <http://127.0.0.1:8000/docs> |
+
+| Sign in as | Address | Password |
+| ---------- | ------- | -------- |
+| Administrator | `admin@example.com` | `admin123` |
+| The mentor with a record | `nyanchama.b@example.com` | `Pathwise-demo-1` |
+| Any of the other demo mentors | see the seed output | `Pathwise-demo-1` |
+
+Both passwords are defaults for this local demonstration database, whose
+accounts are fictional and on `example.com`, which can never belong to
+anyone. Set `ADMIN_PASSWORD` or `DEMO_PASSWORD` before `-Reset` to use your
+own instead. Nothing outside `demo.db` has a default password.
+
+Two things worth doing before a demonstration on this machine:
+
+- **Pause OneDrive syncing.** The project folder is inside OneDrive, and a
+  sync in the middle of a Next.js build is what produces the `EINVAL
+  readlink` failure. `start_demo.ps1` recovers from a damaged `.next` by
+  deleting it and building again, which costs a minute or two that nobody
+  wants to spend in front of an audience.
+- **Allow the scripts to run**, once per machine, if PowerShell refuses them:
+
+  ```powershell
+  Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+  ```
+
+---
+
 ## Running the pricing API
 
 Five steps, in order. The first three build what the API loads, the fourth
@@ -47,7 +106,7 @@ The three build scripts go in this order, and the order matters:
 ```bash
 python scripts/prepare_app_assets.py    # 1. the models and their metadata
 python scripts/build_comparables.py     # 2. the mentors a price is compared with
-python scripts/seed_demo_mentors.py     # 3. ten mentors with a track record
+python scripts/seed_demo_mentors.py     # 3. thirty mentors with a track record
 ```
 
 Step 1 comes first because both of the others read the price fences out of the
@@ -151,10 +210,10 @@ explanation rather than failing.
 
 On a fresh database every mentor is a new mentor, because nobody has taken a
 session yet. The existing-mentor half of the system therefore has nobody on it
-and cannot be shown. This step supplies ten established mentors:
+and cannot be shown. This step supplies thirty established mentors:
 
 ```bash
-python scripts/seed_demo_mentors.py                  # create the ten
+python scripts/seed_demo_mentors.py                  # create the thirty
 python scripts/seed_demo_mentors.py --no-activity    # skip the chart data
 python scripts/seed_demo_mentors.py --reset          # remove them again
 ```
@@ -185,23 +244,25 @@ python scripts/seed_demo_mentors.py --reset
 python scripts/seed_demo_mentors.py
 ```
 
-The ten are chosen from the population the models were fitted on, so each
+The thirty are chosen from the population the models were fitted on, so each
 one's track record is internally consistent in the way a real one is: rating,
 review counts, booked shares and tenure all describe the same provider. They
 are chosen to be worth looking at rather than at random:
 
-- **at least five different fields**, so the field list and the directory
-  filters are visibly in use,
-- **four one-to-one mentors and six running groups**, with six different group
-  sizes between two and eight. A session for one is not a smaller group: it is
-  labelled `one_to_one` rather than `group`, and its per-mentee figures equal
-  its session figures rather than being a division of them,
-- **one mentor charging clearly above their advised range, one within it and
-  one below it**, which is what makes the comparison on a recommendation
-  demonstrable,
-- **nine verified and one not**, so the checkmark on the directory is visibly
+- **every field the registration form offers, at least twice**, so the field
+  list and the directory filters are visibly in use and no field opens on a
+  single mentor,
+- **eight one-to-one mentors and twenty-two running groups**, covering every
+  group size between two and eight. A session for one is not a smaller group:
+  it is labelled `one_to_one` rather than `group`, and its per-mentee figures
+  equal its session figures rather than being a division of them,
+- **a mentor at each of the five price levels**, from clearly above the advised
+  range through it to clearly below it. The outer two are what make the
+  comparison on a recommendation demonstrable, and the five together are what
+  spread the answers across accepted, modified and rejected,
+- **all but one verified**, so the checkmark on the directory is visibly
   something a mentor can be without rather than a decoration every card
-  carries. The tenth is priced as an unverified mentor, because verification is
+  carries. The one is priced as an unverified mentor, because verification is
   one of the eight inputs behind a price.
 
 The script says in its output if the population cannot supply one of those,
@@ -227,14 +288,14 @@ all and are not shown.
 
 The people are fictional, and they are accounts: each one has a password, so
 whoever is running the demonstration signs in as one of them. See
-"Authentication and demo accounts" below. The names come from a fixed pool and
-are a first name and an initial, every address is at `example.com`, and the
-profile text is a template per field. Nothing identifying is copied from the dataset: the
-only link back to a source row is `source_key`, a position in the filtered
-population, which exists so that running the script twice recognises the
-mentors it already wrote. Running it again creates nothing; `--reset` removes
-the seeded mentors and everything belonging to them and leaves mentors who
-registered alone.
+"Authentication and demo accounts" below. The names come from a fixed Kenyan
+pool and are a first name and a surname initial, every address is
+`firstname.initial@example.com`, and the profile text is a template per field.
+Nothing identifying is copied from the dataset: the only link back to a source
+row is `source_key`, a position in the filtered population, which exists so
+that running the script twice recognises the mentors it already wrote. Running
+it again creates nothing; `--reset` removes the seeded mentors and everything
+belonging to them and leaves mentors who registered alone.
 
 It needs both the prepared models and the processed dataset, and fails with
 the name of whichever is missing. The activity build also needs the raw
@@ -328,8 +389,8 @@ the API running with its models and comparable mentors (steps 1 to 4 above),
 the web application running (`npm run dev` in `web/`, see `web/README.md`),
 and the demonstration mentors: run `scripts/seed_demo_mentors.py`, which
 prints the demo emails and the password they share at the end of its output.
-The password is never written down in this repository; read it from that
-output, or set `DEMO_PASSWORD` before seeding to choose your own.
+On this machine, `.\start_demo.ps1` does all of that in one command: see "Run
+the defence demo" above for the addresses and passwords.
 
 **A new mentor, priced from the form alone.**
 
@@ -351,7 +412,8 @@ output, or set `DEMO_PASSWORD` before seeding to choose your own.
 **A mentor with a history, priced from their record.**
 
 5. Choose **Existing mentor** and sign in with one of the seeded addresses,
-   for example the creative arts and design mentor who runs groups of four.
+   for example the technology and software mentor who runs groups of six and
+   charges below the range they are advised.
 6. The dashboard opens on their current price, the reviews they have had each
    month, how busy their calendar has been and where their price sits among
    similar mentors.

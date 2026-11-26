@@ -2,7 +2,7 @@
 The modelled population, and the one opaque key that identifies a row in it.
 
 Two build scripts read the processed dataset and have to agree about it:
-``scripts/seed_demo_mentors.py``, which turns five rows into demonstration
+``scripts/seed_demo_mentors.py``, which turns thirty rows into demonstration
 mentors, and ``scripts/build_comparables.py``, which turns the rest into the
 table of similar mentors the application compares a price against. They need
 the same filters and, more importantly, the same key, because a seeded mentor

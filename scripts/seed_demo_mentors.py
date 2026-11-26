@@ -1,5 +1,5 @@
 """
-Seed ten established mentors, so the whole platform can be demonstrated.
+Seed thirty established mentors, so the whole platform can be demonstrated.
 
 A mentor who has just registered is priced from eight answers and nothing
 else. A mentor with a track record is priced from those eight plus
@@ -8,26 +8,28 @@ their advice next to what they charge today. The second path is the more
 interesting half of the system and, on a fresh database, there is nobody on
 it: the platform has no activity yet, so no mentor has a record.
 
-This script supplies ten. They are fictional people, and so is every word
+This script supplies thirty. They are fictional people, and so is every word
 about them. What is real is the *shape* of the record: the thirty-odd figures
 are taken from one row of the modelled population, so the track records are
 internally consistent in the way a real one would be, which a hand-written
 record would not be. Rating, review counts, booked shares and tenure all
 describe the same provider.
 
-The ten are chosen to be worth looking at rather than at random:
+The thirty are chosen to be worth looking at rather than at random:
 
-* **at least five different fields**, so the field list and the directory
-  filters are visibly in use,
-* **four one-to-one mentors and six running groups**, with the group sizes as
-  different from each other as the population allows. A session for one is not
-  a smaller group: it is the other thing the platform offers, it carries its
-  own label, and its per-mentee figure is its session price rather than a
-  division of it,
-* **one mentor charging clearly above their advised range, one inside it and
-  one below it.** Those three are what make the comparison on a
-  recommendation demonstrable at all,
-* **nine verified and one not**, so the checkmark on the directory is visibly
+* **every field the registration form offers, at least twice**, so the field
+  list and the directory filters are visibly in use and no field opens on a
+  single mentor,
+* **eight one-to-one mentors and twenty-two running groups**, with every group
+  size the form offers somewhere among them. A session for one is not a
+  smaller group: it is the other thing the platform offers, it carries its own
+  label, and its per-mentee figure is its session price rather than a division
+  of it,
+* **a mentor at each of the five price levels**, from clearly above the
+  advised range to clearly below it. The outer ones are what make the
+  comparison on a recommendation demonstrable at all, and the five together
+  are what spread the decisions across accepted, modified and rejected,
+* **all but one verified**, so the checkmark on the directory is visibly
   something a mentor can be without and not a decoration every card carries.
 
 Each of them gets the whole flow rather than just a profile: a service, a
@@ -38,8 +40,8 @@ database. Their month-by-month activity comes from
 told not to.
 
 They can all be signed in to. The password is read from ``DEMO_PASSWORD``, or
-is ``Pathwise-demo-1`` when that is unset, and the addresses and the password
-are printed at the end of a run: they are fictional accounts on a
+falls back to the documented default in this file, and the addresses and the
+password are printed at the end of a run: they are fictional accounts on a
 documentation domain, created to be signed in to during a demonstration.
 
 Nothing identifying is copied or stored. The names come from a fictional pool,
@@ -50,7 +52,7 @@ is useless without the dataset.
 
 Run from the project root, against the database ``DATABASE_URL`` points at:
 
-    python scripts/seed_demo_mentors.py                  # create the ten
+    python scripts/seed_demo_mentors.py                  # create the thirty
     python scripts/seed_demo_mentors.py --no-activity    # skip the chart data
     python scripts/seed_demo_mentors.py --reset          # remove them again
 
@@ -65,6 +67,7 @@ import argparse
 import os
 import random
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -112,23 +115,26 @@ from src.mentor.prediction import (  # noqa: E402
 # mentor offers. The project uses 42 everywhere else for the same reason.
 SEED = 42
 
-DEMO_MENTORS = 10
+DEMO_MENTORS = 30
 
-# Four of the ten take a single mentee and six take a group. Both numbers are
-# here rather than in the selection code because they are the shape of the
-# demonstration rather than a detail of how it is assembled.
-ONE_TO_ONE_MENTORS = 4
+# Eight of the thirty take a single mentee and twenty-two take a group. Both
+# numbers are here rather than in the selection code because they are the shape
+# of the demonstration rather than a detail of how it is assembled. Eight
+# rather than more because a session for one mentee is by far the rarer shape
+# in the population, and a quota it cannot fill would fail every run.
+ONE_TO_ONE_MENTORS = 8
 GROUP_MENTORS = DEMO_MENTORS - ONE_TO_ONE_MENTORS
 
-# The fewest different fields the ten may cover. Ten different ones would be
-# better and the selection prefers them, but only part of the population
-# offers a session for one mentee and those rows do not cover every field, so
-# a hard requirement of ten would fail on a dataset rather than describe one.
-MIN_FIELDS = 5
+# How many mentors each field the form offers carries. Two rather than one, so
+# a field somebody opens the demonstration on is never a field with one mentor
+# in it, and the directory filter for it has more than a single card to show.
+# Twelve fields at two each is twenty-four of the thirty, which leaves six for
+# the price levels and the group sizes.
+MENTORS_PER_FIELD = 2
 
-# Nine of the ten are verified. The tenth is not, so that the checkmark on the
-# directory is visibly something a mentor can be without: a list where every
-# card carries it says nothing about any of them.
+# All but one of the thirty are verified. The one is not, so that the checkmark
+# on the directory is visibly something a mentor can be without: a list where
+# every card carries it says nothing about any of them.
 UNVERIFIED_MENTORS = 1
 
 # What the demonstration accounts sign in with. Read from the environment so a
@@ -161,25 +167,65 @@ MIN_REVIEWS = 10
 # mentoring in law should not read as a sentence about mentoring in design
 # with one word swapped.
 # ---------------------------------------------------------------------------
-FIRST_NAMES: tuple[str, ...] = (
-    "Amara",
-    "Daniel",
-    "Priya",
-    "Joseph",
-    "Lerato",
-    "Mitchell",
-    "Fatima",
-    "Grace",
-    "Samuel",
-    "Nadia",
-    "Olivia",
-    "Elias",
-    "Wanjiru",
-    "Thomas",
-    "Yasmin",
+# A first name and a surname initial, never a full name: the demonstration is
+# public, and a full name invented at random is a full name that belongs to
+# somebody. The pool is Kenyan, because the platform is, and it is drawn from
+# across the country rather than from one community: Kikuyu, Luo, Kalenjin,
+# Luhya, Kamba, Kisii, Meru and coastal names are all in it. Every first name
+# appears once, which is what makes an address built from one unique.
+#
+# Longer than DEMO_MENTORS on purpose, so the count can go up without the pool
+# having to be rewritten first.
+DEMO_NAMES: tuple[str, ...] = (
+    # Kikuyu
+    "Wanjiru K.",
+    "Njeri W.",
+    "Kamau N.",
+    "Mwangi G.",
+    "Wairimu G.",
+    "Kariuki M.",
+    "Muthoni W.",
+    # Luo
+    "Otieno M.",
+    "Achieng O.",
+    "Omondi D.",
+    "Atieno A.",
+    "Odhiambo O.",
+    "Akinyi O.",
+    "Onyango W.",
+    # Kalenjin
+    "Kiprop C.",
+    "Chebet R.",
+    "Kipchumba K.",
+    "Jepkosgei T.",
+    "Kirui S.",
+    "Cherono B.",
+    # Luhya
+    "Wafula B.",
+    "Nasimiyu W.",
+    "Wekesa S.",
+    "Nekesa M.",
+    "Barasa O.",
+    # Kamba
+    "Mutua J.",
+    "Mwikali K.",
+    "Kioko N.",
+    "Nduku M.",
+    "Mutisya K.",
+    # Kisii
+    "Moraa O.",
+    "Nyanchama B.",
+    "Kerubo M.",
+    # Meru
+    "Mugambi M.",
+    "Kagendo R.",
+    "Gatwiri K.",
+    # Coastal
+    "Mwanaisha S.",
+    "Salim A.",
+    "Zainabu H.",
+    "Hamisi K.",
 )
-
-SURNAME_INITIALS: tuple[str, ...] = tuple("ABDEHKLMNOPRSTW")
 
 
 @dataclass(frozen=True)
@@ -300,18 +346,22 @@ FIELD_PROFILES: dict[str, FieldProfile] = {
 }
 
 # ---------------------------------------------------------------------------
-# What the ten are chosen to show
+# What the thirty are chosen to show
 #
 # Five price levels, read as the ratio of what the mentor charges today to
-# what the model advises. The three outer ones are the point of the exercise:
+# what the model advises. The two outer ones are the point of the exercise:
 # the recommendation response reports whether a mentor's current price is
 # below, within or above their advised range, and that claim is only
 # demonstrable if there is a mentor in each case.
 #
-# The two middle bands exist so the ten do not all sit on top of each other
-# inside the range. They are expressed against the range multipliers rather
+# The three inner bands exist so the thirty do not all sit on top of each
+# other inside the range, and they are also what spreads the decisions: see
+# ACTION_FOR_BAND. They are expressed against the range multipliers rather
 # than as fixed ratios, so they keep their meaning if a retrained model comes
 # with a wider or narrower range.
+#
+# One mentor is taken at each of the five, which is the first thing the
+# selection spends its slots on.
 # ---------------------------------------------------------------------------
 BAND_ABOVE = "above the range"
 BAND_HIGH = "high in the range"
@@ -505,8 +555,8 @@ def mentor_terms(source_key: int, row: pd.Series) -> dict[str, Any]:
         ),
         # Not read from the row. Verification is the platform's own
         # statement about a mentor, and these mentors are the platform's own
-        # invention: nine of the ten are verified, so every candidate is
-        # scored as one, and the tenth is priced again with the answer turned
+        # invention: all but one of them are verified, so every candidate is
+        # scored as one, and the one is priced again with the answer turned
         # off when it is written. See advice_for.
         "profile_verified": True,
         "current_price": int(round(float(row[TARGET_COLUMN]))),
@@ -523,7 +573,7 @@ def model_row(
     The full-model row for a described mentor, exactly as the API builds it.
 
     One published service, so the service count is one. Anything else here
-    would choose the ten on a price the endpoints then disagree with.
+    would choose the thirty on a price the endpoints then disagree with.
 
     ``profile_verified`` overrides the described answer, for the one seeded
     mentor who is not verified: their price has to be the price of a mentor
@@ -581,7 +631,7 @@ def build_candidates(population: pd.DataFrame) -> list[Candidate]:
     Every row of the population as a candidate, with the advice it would get.
 
     Scored in one call rather than one per row. There are thousands of
-    candidates and the ten are chosen on what the model says about them, so
+    candidates and the thirty are chosen on what the model says about them, so
     the alternative is thousands of single-row model calls to arrive at the
     same numbers.
     """
@@ -598,15 +648,15 @@ def build_candidates(population: pd.DataFrame) -> list[Candidate]:
 
 
 # ---------------------------------------------------------------------------
-# Choosing the ten
+# Choosing the thirty
 # ---------------------------------------------------------------------------
 def band_for(current_price: int, advice: PriceRecommendation) -> str:
     """
     Which of the five price levels a price sits at, against one piece of advice.
 
     Takes the price and the advice rather than a candidate, because the one
-    seeded mentor who is not verified is priced again after the ten are chosen
-    and their band has to be read off the advice they actually keep.
+    seeded mentor who is not verified is priced again after the thirty are
+    chosen and their band has to be read off the advice they actually keep.
     """
     position = position_vs_range(current_price, advice.price_low, advice.price_high)
     if position == POSITION_ABOVE:
@@ -628,24 +678,24 @@ def band_of(candidate: Candidate) -> str:
 
 class Selection:
     """
-    The ten being assembled, and what has already been spent on them.
+    The thirty being assembled, and what has already been spent on them.
 
-    A small object rather than four sets passed between functions, because
-    every rule about the ten is a rule about the whole set: a field is only
-    worth taking once, a group size is only interesting once, and a price
-    position only has to be covered once.
+    A small object rather than four collections passed between functions,
+    because every rule about the thirty is a rule about the whole set: a field
+    is wanted until it has its share, a group size is interesting the first
+    time it appears, and a price level only has to be covered once.
     """
 
     def __init__(self) -> None:
         self.chosen: list[Candidate] = []
         self.keys: set[int] = set()
-        self.fields: set[str] = set()
+        self.fields: Counter[str] = Counter()
         self.sizes: set[int] = set()
 
     def take(self, candidate: Candidate) -> Candidate:
         self.chosen.append(candidate)
         self.keys.add(candidate.source_key)
-        self.fields.add(candidate.field)
+        self.fields[candidate.field] += 1
         self.sizes.add(candidate.max_mentees)
         return candidate
 
@@ -660,24 +710,44 @@ class Selection:
     def groups(self) -> int:
         return len(self.chosen) - self.singles()
 
+    def room(self) -> int:
+        """How many of the thirty are still unspent."""
+        return DEMO_MENTORS - len(self.chosen)
+
+    def short_fields(self) -> list[str]:
+        """The fields still carrying fewer than their share, in form order."""
+        return [
+            field for field in mapping.FIELDS if self.fields[field] < MENTORS_PER_FIELD
+        ]
+
 
 def fits(
     candidate: Candidate,
     selection: Selection,
     *,
     single_mentee: bool,
-    position: str | None,
-    new_field: bool,
-    new_size: bool,
+    band: str | None = None,
+    field: str | None = None,
+    short_field: bool = False,
+    new_size: bool = False,
 ) -> bool:
-    """Whether one candidate is still wanted, under the rules asked for."""
+    """
+    Whether one candidate is still wanted, under the rules asked for.
+
+    ``band`` and ``field`` are requirements. ``short_field`` and ``new_size``
+    are the two preferences the search gives up when it has to: the first asks
+    for a field that has not had its share yet, the second for a group size
+    nobody has taken.
+    """
     if candidate.source_key in selection.keys:
         return False
     if single_mentee != (candidate.max_mentees == SINGLE_MENTEE):
         return False
-    if position is not None and candidate.position != position:
+    if band is not None and band_of(candidate) != band:
         return False
-    if new_field and candidate.field in selection.fields:
+    if field is not None and candidate.field != field:
+        return False
+    if short_field and selection.fields[candidate.field] >= MENTORS_PER_FIELD:
         return False
     if new_size and candidate.max_mentees in selection.sizes:
         return False
@@ -689,28 +759,30 @@ def first_fit(
     selection: Selection,
     *,
     single_mentee: bool,
-    position: str | None = None,
+    band: str | None = None,
+    field: str | None = None,
 ) -> Candidate | None:
     """
     The first candidate in ``pool`` that is still wanted, relaxing in order.
 
-    Three passes, each giving up one preference. A different field and a
-    different group size are what make the ten worth looking at, but neither
-    is worth failing over: only part of the population offers a session for
-    one mentee, those rows do not cover every field, and there are seven group
-    sizes for six group mentors. So the search asks for both, then for a new
-    field alone, then for anything that fits the quota it is filling. The
-    requirements that are not relaxed are the quotas themselves and the three
-    price positions.
+    Three passes, each giving up one preference. A field that is still short of
+    its share and a group size nobody has taken are what make the thirty worth
+    looking at, but neither is worth failing over: there are seven group sizes
+    for twenty-two group mentors, and only a small part of the population
+    offers a session for one mentee at all. So the search asks for both, then
+    for the short field alone, then for anything that fits the quota it is
+    filling. What it never relaxes is the quota itself, and the price level and
+    the field when one is named.
     """
-    for new_field, new_size in ((True, True), (True, False), (False, False)):
+    for short_field, new_size in ((True, True), (True, False), (False, False)):
         for candidate in pool:
             if fits(
                 candidate,
                 selection,
                 single_mentee=single_mentee,
-                position=position,
-                new_field=new_field,
+                band=band,
+                field=field,
+                short_field=short_field,
                 new_size=new_size,
             ):
                 return candidate
@@ -719,20 +791,30 @@ def first_fit(
 
 def choose(candidates: list[Candidate]) -> tuple[list[Candidate], list[str]]:
     """
-    Ten candidates: four one-to-one, six groups, three price positions covered.
+    Thirty candidates: every field twice, eight one-to-one, five price levels.
 
     Deterministic: the candidates are visited in one seeded order and the first
     that fits is taken. Seeded rather than taken in dataset order because
     dataset order correlates with the market segment, and the first matching
     rows would all come from the same few fields.
 
-    The three price positions are filled first, from the group mentors, and
-    only then are the quotas filled out. Filling the quotas first would spend
-    the fields and the sizes on ordinary mentors and leave the one case the
-    comparison exists to show with nothing to take.
+    Four phases, scarcest requirement first, because an earlier phase spends
+    slots a later one cannot get back:
+
+    1. **the five price levels**, one group mentor each. Two of them are what
+       the comparison on a recommendation exists to show, and the five
+       together are what spread the decisions across accepted, modified and
+       rejected,
+    2. **the one-to-one mentors**, because a session for one mentee is by far
+       the rarer shape in the population. Covering the fields first would
+       spend the slots on group mentors and leave this quota unfillable,
+    3. **the fields**, each topped up to MENTORS_PER_FIELD, with a one-to-one
+       mentor where the quota still has room and that field has one to give,
+    4. **the rest of the group quota**, which is what carries the count to
+       thirty.
 
     Returns the chosen and a list of what could not be satisfied, so the
-    caller can say so rather than quietly seeding eight.
+    caller can say so rather than quietly seeding twenty.
     """
     order = list(range(len(candidates)))
     random.Random(SEED).shuffle(order)
@@ -741,40 +823,66 @@ def choose(candidates: list[Candidate]) -> tuple[list[Candidate], list[str]]:
     selection = Selection()
     unmet: list[str] = []
 
-    # One group mentor per price position, in a fixed order.
-    for position in REQUIRED_POSITIONS:
-        pick = first_fit(pool, selection, single_mentee=False, position=position)
+    # One group mentor at each of the five price levels, in a fixed order.
+    for band in TARGET_BANDS:
+        pick = first_fit(pool, selection, single_mentee=False, band=band)
         if pick is None:
-            unmet.append(f"a group mentor charging {position} their advised range")
+            unmet.append(f"a group mentor charging {band}")
             continue
         selection.take(pick)
 
-    # The rest of the six group mentors, then the four one-to-one mentors.
-    for single_mentee, wanted in ((False, GROUP_MENTORS), (True, ONE_TO_ONE_MENTORS)):
-        filling = selection.groups if not single_mentee else selection.singles
-        while filling() < wanted:
-            pick = first_fit(pool, selection, single_mentee=single_mentee)
+    # The one-to-one quota.
+    while selection.singles() < ONE_TO_ONE_MENTORS and selection.room() > 0:
+        pick = first_fit(pool, selection, single_mentee=True)
+        if pick is None:
+            unmet.append(
+                f"{ONE_TO_ONE_MENTORS - selection.singles()} more one-to-one "
+                f"mentor(s): the population has no further record that fits"
+            )
+            break
+        selection.take(pick)
+
+    # Every field, up to its share. A one-to-one mentor when the quota still
+    # has room and this field has one to give, a group mentor otherwise.
+    for field in mapping.FIELDS:
+        while selection.fields[field] < MENTORS_PER_FIELD and selection.room() > 0:
+            single = selection.singles() < ONE_TO_ONE_MENTORS
+            pick = first_fit(pool, selection, single_mentee=single, field=field)
+            if pick is None and single:
+                pick = first_fit(pool, selection, single_mentee=False, field=field)
             if pick is None:
-                shape = "one-to-one" if single_mentee else "group"
-                unmet.append(
-                    f"{wanted - filling()} more {shape} mentor(s): the "
-                    f"population has no further record that fits"
-                )
                 break
             selection.take(pick)
 
-    if len(selection.fields) < MIN_FIELDS:
+    # The rest of the group quota.
+    while selection.groups() < GROUP_MENTORS and selection.room() > 0:
+        pick = first_fit(pool, selection, single_mentee=False)
+        if pick is None:
+            unmet.append(
+                f"{GROUP_MENTORS - selection.groups()} more group mentor(s): "
+                f"the population has no further record that fits"
+            )
+            break
+        selection.take(pick)
+
+    if len(selection.chosen) < DEMO_MENTORS:
         unmet.append(
-            f"mentors in at least {MIN_FIELDS} different fields: these ten "
-            f"cover {len(selection.fields)}"
+            f"{DEMO_MENTORS - len(selection.chosen)} more mentor(s) of any "
+            f"shape: the population has no further record that fits"
         )
-    missing = [
-        position
-        for position in REQUIRED_POSITIONS
-        if position not in selection.positions()
-    ]
-    for position in missing:
-        unmet.append(f"any mentor charging {position} their advised range")
+    short = selection.short_fields()
+    if short:
+        unmet.append(
+            f"{MENTORS_PER_FIELD} mentors in every field: "
+            + ", ".join(mapping.field_label(field) for field in short)
+            + " came up short"
+        )
+    for position in REQUIRED_POSITIONS:
+        if position not in selection.positions():
+            unmet.append(f"any mentor charging {position} their advised range")
+    answered = {ACTION_FOR_BAND[band_of(one)] for one in selection.chosen}
+    for action in sorted(set(ACTION_FOR_BAND.values()) - answered):
+        unmet.append(f"any mentor whose own price would have {action} the advice")
 
     return selection.chosen, unmet
 
@@ -785,27 +893,35 @@ def names_for(count: int) -> list[str]:
 
     Fictional on purpose, and only ever a first name and a letter: the demo is
     public, and a full name invented at random is a full name that belongs to
-    somebody.
+    somebody. Drawn from DEMO_NAMES in one seeded sample, so the pool can be
+    longer than the count and the same record keeps the same name across a
+    reset and a reseed.
     """
-    rng = random.Random(f"{SEED}-names")
-    first = rng.sample(FIRST_NAMES, count)
-    initials = rng.sample(SURNAME_INITIALS, count)
-    return [f"{name} {initial}." for name, initial in zip(first, initials, strict=True)]
+    if count > len(DEMO_NAMES):
+        raise SeedInputError(
+            f"the demonstration asks for {count} mentors and the name pool "
+            f"holds {len(DEMO_NAMES)}: add names to DEMO_NAMES"
+        )
+    return random.Random(f"{SEED}-names").sample(DEMO_NAMES, count)
 
 
-def email_for(display_name: str, source_key: int) -> str:
+def email_for(display_name: str) -> str:
     """
-    A reserved-for-documentation address, unique per seeded mentor.
+    A reserved-for-documentation address, one per seeded mentor.
+
+    Built from the display name, as ``firstname.initial@example.com``, so the
+    address somebody types at the sign-in form is the mentor they are reading
+    about. Unique because no first name appears twice in the pool.
 
     ``example.com`` exists for exactly this: it can never belong to anyone, so
     nothing here can be mistaken for a real address or receive mail.
     """
-    local = display_name.lower().replace(" ", "").replace(".", "")
-    return f"{local}{source_key}@example.com"
+    first, initial = display_name.split(" ")
+    return f"{first.lower()}.{initial.rstrip('.').lower()}@example.com"
 
 
 # ---------------------------------------------------------------------------
-# What will be written for each of the ten
+# What will be written for each of the thirty
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Plan:
@@ -828,7 +944,7 @@ class Plan:
 
     @property
     def email(self) -> str:
-        return email_for(self.display_name, self.candidate.source_key)
+        return email_for(self.display_name)
 
     @property
     def position(self) -> str:
@@ -840,13 +956,13 @@ class Plan:
 
 def plan_for(chosen: list[Candidate]) -> list[Plan]:
     """
-    Decide the whole of each of the ten, in one deterministic pass.
+    Decide the whole of each of the thirty, in one deterministic pass.
 
     Two things are settled here rather than during the selection, and both
     depend on the set being complete:
 
-    **Which of them is not verified.** The last of the ten, so the nine that
-    carry the three price positions and the field spread are untouched by it.
+    **Which of them is not verified.** The last of the thirty, so the ones
+    that carry the price levels and the field coverage are untouched by it.
     Their price is then worked out again with the answer turned off, because
     the price a mentor is shown has to be the price of the service they
     actually have.
@@ -1007,7 +1123,7 @@ def reset(session: Session) -> int:
 # Output
 # ---------------------------------------------------------------------------
 def summary_table(plans: list[Plan]) -> str:
-    """The ten mentors as a table, in the words the application uses."""
+    """The thirty mentors as a table, in the words the application uses."""
     header = (
         f"{'Mentor':14s} {'Field':30s} {'Group':>5s} {'Charges':>8s} "
         f"{'Advice':>8s} {'Range':>17s} {'Answer':>9s} {'Checked':>7s}  Position"
@@ -1059,9 +1175,9 @@ def sign_in_details(plans: list[Plan], password: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Seed ten established mentors, each with a track record, a price "
-            "and a decision, so the whole platform can be demonstrated on a "
-            "fresh database."
+            "Seed thirty established mentors, each with a track record, a "
+            "price and a decision, so the whole platform can be demonstrated "
+            "on a fresh database."
         )
     )
     parser.add_argument(

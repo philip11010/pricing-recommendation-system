@@ -144,7 +144,7 @@ export default function LandingPage() {
               </span>
             </p>
             <p className="mt-1.5 font-medium text-ink-700">
-              Similar mentors charge ${EXAMPLE.low} to ${EXAMPLE.high}
+              Likely range ${EXAMPLE.low} to ${EXAMPLE.high}
             </p>
             <div className="mt-4">
               <PriceLadder

@@ -213,8 +213,8 @@ def test_the_mentors_are_taken_in_turn(recorded):
     """
     Round robin rather than at random, so every seeded mentor is used.
 
-    A random pick would leave one of ten mentors with nothing against them on
-    a short run, which is the opposite of what the demonstration is for.
+    A random pick would leave one of thirty mentors with nothing against them
+    on a short run, which is the opposite of what the demonstration is for.
     """
     accounts = [
         replay.DemoAccount(

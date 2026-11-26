@@ -271,7 +271,7 @@ function PriceScreen({ mentor }: { mentor: Mentor }) {
               </span>
             </p>
             <p className="mt-1.5 font-medium text-ink-700">
-              Similar mentors charge {formatMoney(recommendation.price_low)} to{" "}
+              Likely range {formatMoney(recommendation.price_low)} to{" "}
               {formatMoney(recommendation.price_high)}
             </p>
             {/* Beside the figure, because that is where the question is

@@ -3,23 +3,24 @@ Tests for the demonstration seed script.
 
 Four things have to hold about it, and only the first is obvious.
 
-It has to be **deterministic**. The ten mentors are the demonstration: if they
-change between runs, every screenshot, every figure quoted in the report and
-every rehearsal of the demo describes a system that no longer exists.
+It has to be **deterministic**. The thirty mentors are the demonstration: if
+they change between runs, every screenshot, every figure quoted in the report
+and every rehearsal of the demo describes a system that no longer exists.
 
 It has to be **idempotent**. Running it twice is the normal mistake, and the
-cost of getting it wrong is twenty mentors where there should be ten, half of
-them duplicates of the other half.
+cost of getting it wrong is sixty mentors where there should be thirty, half
+of them duplicates of the other half.
 
 The mentors it writes have to be **priced by the same code as everyone else**.
 A seeded mentor whose price came from a shortcut in the script would
 demonstrate the script rather than the system, so the test that matters most
 here asks the API for a price and checks it against what the script said.
 
-And the ten have to **show what they were chosen to show**: four one-to-one
-mentors and six running groups, several fields, one mentor charging above
-their advised range and one below, nine verified and one not. Each of those is
-a thing the demonstration cannot do without, so each of them is a test.
+And the thirty have to **show what they were chosen to show**: eight
+one-to-one mentors and twenty-two running groups, every field the form offers
+twice over, every group size, one mentor charging above their advised range
+and one below, and all but one verified. Each of those is a thing the
+demonstration cannot do without, so each of them is a test.
 
 The script reads the processed dataset and the prepared models, both of which
 are git-ignored local build outputs, so the whole module skips with a message
@@ -27,6 +28,8 @@ naming each one when it is absent.
 """
 
 from __future__ import annotations
+
+from collections import Counter
 
 import pytest
 from sqlalchemy import func, select
@@ -83,7 +86,7 @@ def chosen(candidates):
 
 @pytest.fixture(scope="module")
 def planned(chosen):
-    """The ten, decided in full: names, verification, advice, decisions."""
+    """The thirty, decided in full: names, verification, advice, decisions."""
     picked, _ = chosen
     return seed.plan_for(picked)
 
@@ -180,41 +183,41 @@ def test_every_record_in_the_population_can_be_described_as_a_mentor(population)
 
 
 # ---------------------------------------------------------------------------
-# Choosing the five
+# Choosing the thirty
 # ---------------------------------------------------------------------------
-def test_ten_mentors_are_chosen(chosen):
+def test_thirty_mentors_are_chosen(chosen):
     picked, unmet = chosen
 
     assert len(picked) == seed.DEMO_MENTORS
     assert unmet == []
 
 
-def test_choosing_twice_chooses_the_same_ten(candidates, chosen):
+def test_choosing_twice_chooses_the_same_thirty(candidates, chosen):
     picked, _ = chosen
     again, _ = seed.choose(candidates)
 
     assert [one.source_key for one in again] == [one.source_key for one in picked]
 
 
-def test_the_ten_cover_several_fields(chosen):
+def test_every_field_the_form_offers_carries_at_least_two_mentors(chosen):
     """
-    At least five, so the field list and the directory filters are visibly in
-    use. Not ten: only part of the population offers a session for one
-    mentee and those rows do not cover every field, so requiring one field
-    each would be a requirement about this dataset rather than about the
-    demonstration.
+    Every field, and two mentors each rather than one, so the field list and
+    the directory filters are visibly in use and a field somebody opens the
+    demonstration on is never a field with a single card in it.
     """
     picked, _ = chosen
+    counts = Counter(one.field for one in picked)
 
-    assert len({one.field for one in picked}) >= seed.MIN_FIELDS
+    assert set(counts) == set(mapping.FIELDS)
+    assert min(counts.values()) >= seed.MENTORS_PER_FIELD
 
 
-def test_four_of_the_ten_take_a_single_mentee_and_six_take_a_group(chosen):
+def test_eight_of_the_thirty_take_a_single_mentee_and_the_rest_a_group(chosen):
     """
     A session for one is the other thing the platform offers, not a smaller
     group: it carries its own label and its per-mentee figure is its session
-    price rather than a division of it. A demonstration of ten group mentors
-    would leave both of those out.
+    price rather than a division of it. A demonstration of thirty group
+    mentors would leave both of those out.
     """
     picked, _ = chosen
     singles = [one for one in picked if one.max_mentees == seed.SINGLE_MENTEE]
@@ -225,23 +228,24 @@ def test_four_of_the_ten_take_a_single_mentee_and_six_take_a_group(chosen):
     assert all(2 <= one.max_mentees <= mapping.MAX_MENTEES_MAX for one in groups)
 
 
-def test_the_group_mentors_run_sessions_of_different_sizes(chosen):
+def test_the_group_mentors_run_sessions_of_every_size_the_form_offers(chosen):
     """
-    Six different sizes out of the seven the form offers above one, so the
-    per-mentee figures differ between them and a reader can see that the
-    price follows the size.
+    Every size above one, so the per-mentee figures differ between them and a
+    reader can see that the price follows the size. Twenty-two group mentors
+    cannot have twenty-two different sizes, so what is asked is that none of
+    the sizes is missing rather than that none is repeated.
     """
     picked, _ = chosen
-    sizes = [
+    sizes = {
         one.max_mentees
         for one in picked
         if one.max_mentees >= mapping.GROUP_FROM_MENTEES
-    ]
+    }
 
-    assert len(set(sizes)) == len(sizes)
+    assert sizes == set(range(mapping.GROUP_FROM_MENTEES, mapping.MAX_MENTEES_MAX + 1))
 
 
-def test_the_sessions_are_labelled_four_one_to_one_and_six_group(chosen):
+def test_the_sessions_carry_both_labels_the_platform_offers(chosen):
     picked, _ = chosen
 
     labels = [mapping.session_label(one.max_mentees) for one in picked]
@@ -260,16 +264,21 @@ def test_one_mentor_is_priced_above_their_range_one_within_and_one_below(chosen)
     assert {one.position for one in picked} >= {"below", "within", "above"}
 
 
-def test_the_ten_do_not_all_sit_at_the_same_price_level(chosen):
+def test_the_thirty_cover_every_price_level(chosen):
+    """
+    One mentor at each of the five, which is both what keeps them from sitting
+    on top of each other inside the range and what spreads their answers
+    across accepted, modified and rejected.
+    """
     picked, _ = chosen
 
-    assert len({seed.band_of(one) for one in picked}) >= 3
+    assert {seed.band_of(one) for one in picked} == set(seed.TARGET_BANDS)
 
 
 # ---------------------------------------------------------------------------
 # What will be written for each of them
 # ---------------------------------------------------------------------------
-def test_nine_of_the_ten_are_verified(planned):
+def test_all_but_one_of_the_thirty_are_verified(planned):
     """
     One mentor without the checkmark, so the directory shows it as something
     a mentor can be without rather than as a decoration every card carries.
@@ -296,9 +305,9 @@ def test_the_unverified_mentor_is_priced_as_an_unverified_mentor(planned):
 
 def test_the_unverified_mentor_is_not_one_of_the_three_price_positions(planned):
     """
-    The three positions are filled first and the tenth mentor is the one left
-    unverified, so repricing them cannot cost the demonstration the case the
-    comparison exists to show.
+    The price levels are filled first and the last mentor chosen is the one
+    left unverified, so repricing them cannot cost the demonstration the case
+    the comparison exists to show.
     """
     verified = [plan for plan in planned if plan.verified]
 
@@ -324,15 +333,17 @@ def test_every_mentor_answered_their_advice_consistently_with_their_price(planne
             assert plan.final_price == plan.candidate.current_price
 
 
-def test_the_answers_cover_more_than_one_of_the_three(planned):
+def test_the_answers_cover_accepted_modified_and_rejected(planned):
     """
     A demonstration in which every mentor accepted the advice would say
-    nothing about a system whose whole point is that the mentor decides.
+    nothing about a system whose whole point is that the mentor decides. All
+    three answers appear because a mentor is taken at each of the five price
+    levels, and the answer follows from the level.
     """
-    assert len({plan.action for plan in planned}) >= 2
+    assert {plan.action for plan in planned} == {"accepted", "modified", "rejected"}
 
 
-def test_planning_twice_plans_the_same_ten(chosen):
+def test_planning_twice_plans_the_same_thirty(chosen):
     picked, _ = chosen
 
     first = seed.plan_for(picked)
@@ -344,15 +355,23 @@ def test_planning_twice_plans_the_same_ten(chosen):
 
 
 def test_the_names_are_fictional_and_the_addresses_cannot_reach_anyone(chosen):
+    """
+    A first name and an initial, never a full name, and an address built from
+    the two on a domain that can never belong to anyone.
+    """
     picked, _ = chosen
     names = seed.names_for(len(picked))
+    addresses = [seed.email_for(name) for name in names]
 
     assert len(set(names)) == len(names)
-    for name, candidate in zip(names, picked, strict=True):
+    assert len(set(addresses)) == len(names)
+    for name in names:
+        assert name in seed.DEMO_NAMES
         first, initial = name.split(" ")
-        assert first in seed.FIRST_NAMES
         assert initial.endswith(".") and len(initial) == 2
-        assert seed.email_for(name, candidate.source_key).endswith("@example.com")
+        assert (
+            seed.email_for(name) == f"{first.lower()}.{initial[0].lower()}@example.com"
+        )
 
 
 def test_the_same_record_always_gets_the_same_skills():
@@ -373,7 +392,7 @@ def test_the_same_record_always_gets_the_same_skills():
 # ---------------------------------------------------------------------------
 # Writing them
 # ---------------------------------------------------------------------------
-def test_seeding_writes_ten_mentors_each_with_a_service_and_a_record(
+def test_seeding_writes_every_mentor_with_a_service_and_a_record(
     seed_sessions, quick_seed
 ):
     assert seed.main(NO_ACTIVITY) == 0
@@ -415,7 +434,7 @@ def test_every_seeded_mentor_has_a_price_and_an_answer_to_it(seed_sessions, quic
             assert record.status == record.decision.action
 
 
-def test_nine_seeded_mentors_are_verified_and_one_is_not(seed_sessions, quick_seed):
+def test_all_but_one_seeded_mentor_is_verified(seed_sessions, quick_seed):
     assert seed.main(NO_ACTIVITY) == 0
 
     with seed_sessions() as session:
@@ -585,7 +604,7 @@ def test_resetting_leaves_mentors_who_registered_alone(seed_sessions, quick_seed
         assert [mentor.email for mentor in remaining] == ["real@example.com"]
 
 
-def test_seeding_after_a_reset_writes_the_same_ten_again(
+def test_seeding_after_a_reset_writes_the_same_thirty_again(
     seed_sessions, quick_seed, chosen
 ):
     picked, _ = chosen
@@ -641,8 +660,8 @@ def test_every_seeded_mentor_is_listed_for_the_demo(seeded_client, chosen):
         mapping.field_label(one.field) for one in picked
     }
     assert all(entry["has_history"] for entry in listed)
-    # Four of the ten run one-to-one sessions, so both labels the platform
-    # offers appear in the list someone opens the demonstration on.
+    # Eight of the thirty run one-to-one sessions, so both labels the
+    # platform offers appear in the list someone opens the demonstration on.
     labels = [entry["session_label"] for entry in listed]
     assert (
         labels.count(mapping.SESSION_LABELS[mapping.LABEL_ONE_TO_ONE])
@@ -732,9 +751,9 @@ def test_the_api_gives_each_seeded_mentor_the_price_the_script_reported(
     seeded_client, seed_sessions, planned
 ):
     """
-    The test that matters most here. The script chooses the ten on what the
-    model says about them, so if the endpoints disagree, the ten were chosen
-    to show something the system does not do.
+    The test that matters most here. The script chooses the thirty on what
+    the model says about them, so if the endpoints disagree, the thirty were
+    chosen to show something the system does not do.
 
     Checked against the plan rather than the candidate, because the one
     mentor who is not verified is priced again before they are written: the
