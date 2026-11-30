@@ -66,3 +66,8 @@ web/test-results/
 web/coverage/
 web/next-env.d.ts
 web/tsconfig.tsbuildinfo
+
+# Test evidence: commit the .txt result files only.
+# The database and logs contain seeded accounts and the passwords used to seed them.
+test-evidence/*.db
+test-evidence/*.log
