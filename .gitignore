@@ -4,6 +4,11 @@ data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 
+# Application assets - everything the API loads at startup, built from a
+# local training run by scripts/prepare_app_assets.py. Build output, not
+# source: delete the folder and run the script again.
+app_assets/
+
 # Trained model artefacts
 models_store/*
 !models_store/.gitkeep
@@ -50,3 +55,19 @@ htmlcov/
 !.vscode/extensions.json
 !.vscode/launch.json
 !.vscode/tasks.json
+
+# Mentor-facing web application (web/). Dependencies and build output only:
+# the source in web/src is committed.
+web/node_modules/
+web/.next/
+web/.env.local
+web/playwright-report/
+web/test-results/
+web/coverage/
+web/next-env.d.ts
+web/tsconfig.tsbuildinfo
+
+# Test evidence: commit the .txt result files only.
+# The database and logs contain seeded accounts and the passwords used to seed them.
+test-evidence/*.db
+test-evidence/*.log
